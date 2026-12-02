@@ -220,7 +220,7 @@ Run Jussi behind a reverse proxy or load balancer (such as Nginx, Caddy, HAProxy
 
 Jussi includes a per-upstream circuit breaker enabled by default (30s sliding window, 50% failure rate threshold, minimum 20 samples, 10s open duration with 25% jitter).
 
-- Tune via `JUSSI_UPSTREAM_CIRCUIT_*` environment variables (see [Configuration Guide](CONFIGURATION.md#upstream-circuit-breaker)).
+- Tune via `JUSSI_UPSTREAM_CIRCUIT_*` environment variables (see [Configuration Guide](CONFIGURATION.md#upstream-settings-and-circuit-breaker-upstream)).
 - Emergency kill switch: set `JUSSI_UPSTREAM_CIRCUIT_ENABLED=false` to bypass breaker rejection while keeping metrics active.
 - Unlike legacy Python Jussi, a timeout value of `0` in upstream config does **not** mean infinite: reads fall back to 15s and broadcast methods enforce a 30s minimum floor.
 
