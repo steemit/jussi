@@ -1,0 +1,53 @@
+groups:
+  - name: jussi
+    rules:
+      - alert: JussiDown
+        expr: up{job="jussi"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Jussi instance {{ $labels.instance }} is down"
+          description: "Prometheus cannot scrape /metrics from {{ $labels.instance }} for more than 1 minute."
+
+      - alert: JussiCircuitOpen
+        expr: max by (instance, upstream) (jussi_upstream_circuit_state) == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Jussi circuit breaker OPEN for {{ $labels.upstream }}"
+          description: "Instance {{ $labels.instance }} has had its circuit breaker open for {{ $labels.upstream }} for more than 1 minute."
+
+      - alert: JussiCircuitRejects
+        expr: increase(jussi_upstream_circuit_rejects_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Jussi rejected upstream calls ({{ $labels.upstream }})"
+          description: "Circuit breaker rejected {{ $value }} calls to {{ $labels.upstream }} over the last 5 minutes."
+
+      - alert: JussiUpstreamErrorRatioHigh
+        expr: |
+          sum by (upstream) (rate(jussi_upstream_errors_total[5m]))
+            / clamp_min(sum by (upstream) (rate(jussi_upstream_requests_total[5m])), 1e-9) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High upstream error ratio for {{ $labels.upstream }}"
+          description: "Error ratio for {{ $labels.upstream }} exceeded 20% for 10 minutes (breaker trips at 50%)."
+
+      - alert: JussiUpstreamLatencyP99High
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum by (le, upstream) (rate(jussi_upstream_request_duration_seconds_bucket[5m]))
+          ) > 3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High upstream p99 latency for {{ $labels.upstream }}"
+          description: "p99 latency for {{ $labels.upstream }} exceeded 3 seconds for 10 minutes."

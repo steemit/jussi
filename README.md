@@ -1,46 +1,36 @@
 # Jussi
 
-A high-performance JSON-RPC 2.0 reverse proxy written in Go.
+A high-performance JSON-RPC 2.0 caching reverse proxy written in Go for Steem blockchain API nodes.
 
-## Features
+## Key Features
 
-- Namespace-based routing to multiple upstream services
-- Multi-tier caching (in-memory + Redis)
-- HTTP and WebSocket upstream support
-- OpenTelemetry integration (Jaeger + Prometheus)
-- Scalyr-optimized structured logging
-- Full JSON-RPC 2.0 compliance
+- **Namespace & longest-prefix routing**: Route JSON-RPC methods across multiple upstream services (`steemd`, `appbase`, `hivemind`, etc.) with automatic fallback and optional legacy-to-appbase translation.
+- **Caching**: Shared Redis cache with automatic in-memory fallback and per-URN TTL policies (including irreversible-block-aware caching).
+- **Upstream resilience**: Per-URN timeouts with a 30s broadcast safety floor, bounded retries on idempotent reads, and per-upstream circuit breakers.
+- **Built-in observability**: OpenTelemetry distributed tracing (OTLP/HTTP), Prometheus metrics (`/metrics`), and alias-safe health reporting (`/health`).
 
-## Building
+## Quick Start
 
-```bash
-go build -o bin/jussi ./cmd/jussi
-```
-
-## Running
+Start Jussi together with Redis and the full local observability demo stack (Jaeger + Prometheus + Grafana):
 
 ```bash
-./bin/jussi
+docker compose up -d
+curl -s http://localhost:9000/health
 ```
 
-## Configuration
+To run Jussi without the telemetry stack or to build from source, see the [Deployment Guide](docs/DEPLOYMENT.md).
 
-Configuration is loaded from environment variables and config files. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for detailed documentation.
+## Documentation
 
-### Architecture Reference for AI Agents
-
-Internal architecture, design philosophy, per-module guides, known pitfalls, and testing notes
-live in [docs/AI-driver/](docs/AI-driver/README.md). Read that first before making changes —
-it documents the invariants that keep this service correct.
-
-### Key Features
-
-- **Namespace-based routing**: Route requests to different upstream services based on JSON-RPC method namespaces
-- **Automatic fallback**: Unconfigured namespaces automatically fall back to `appbase` or `steemd` configuration
-- **Longest prefix matching**: Supports fine-grained routing with prefix-based configuration
-- **Multi-tier caching**: In-memory and Redis caching with configurable TTLs
+| Document | Description |
+|---|---|
+| [Deployment Guide](docs/DEPLOYMENT.md) | Community Docker Compose demo (Jussi + Redis + Jaeger + Prometheus + Grafana), minimal mode, external observability, and production hardening |
+| [Configuration Guide](docs/CONFIGURATION.md) | Configuration layering, JSON schema, all `JUSSI_*` environment variables, routing, TTLs, timeouts, and circuit breaker tuning |
+| [Metrics Reference](docs/METRICS.md) | Live Prometheus metrics, PromQL queries, and alert rules |
+| [Circuit Breaker Observability](docs/circuit-breaker-observability.md) | Circuit breaker signals, `/health` upstream aliases, dashboards, and runbook |
+| [Changelog](docs/CHANGELOG.md) | Release history and notable changes |
+| [AI-Driver Architecture Reference](docs/AI-driver/README.md) | Internal architecture, invariants, per-module guides, and known pitfalls for contributors and AI agents |
 
 ## License
 
-See LICENSE file.
-
+MIT License (see repository license metadata).
