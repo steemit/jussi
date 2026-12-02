@@ -2,34 +2,48 @@ services:
   jussi:
     build:
       context: .
+    # To run a prebuilt image instead of building locally, comment out `build:` above
+    # and uncomment the line below:
+    # image: steemit/jussi:next
     ports:
-      - "8081:8080"
+      - "9000:9000"
     environment:
       - JUSSI_SERVER_HOST=0.0.0.0
-      - JUSSI_SERVER_PORT=8080
+      - JUSSI_SERVER_PORT=9000
+      - JUSSI_UPSTREAM_CONFIG_FILE=/app/config.json
       - JUSSI_CACHE_REDIS_URL=redis://redis:6379
       - JUSSI_LOGGING_LEVEL=info
       - JUSSI_LOGGING_FORMAT=json
-      - JUSSI_TELEMETRY_JAEGER_ENDPOINT=http://jaeger:14268/api/traces
+      # OpenTelemetry tracing (OTLP HTTP -> Jaeger)
+      - JUSSI_TELEMETRY_ENABLED=true
+      - JUSSI_TELEMETRY_SERVICE_NAME=jussi
+      - JUSSI_TELEMETRY_OTLP_ENDPOINT=http://jaeger:4318
+      # Prometheus metrics (served on the same port as the API at /metrics)
+      # Restrict scraping to loopback and RFC1918 private networks (covers Docker bridge)
       - JUSSI_PROMETHEUS_ENABLED=true
+      - JUSSI_PROMETHEUS_PATH=/metrics
+      - JUSSI_PROMETHEUS_LOCALHOST_ONLY=false
+      - JUSSI_PROMETHEUS_ALLOWED_IPS=127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
     volumes:
-      - ./DEV_config.json:/app/DEV_config.json:ro
+      - ./DEV_config.json:/app/config.json:ro
     depends_on:
-      - redis
-      - jaeger
+      redis:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9000/health"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      start_period: 15s
 
   redis:
     image: redis:7-alpine
     # No ports published: the cache must only be reachable from the compose
-    # network. Publishing 6379 without auth allowed anyone with host network
-    # access to read/poison/flush the cache.
+    # network. Publishing 6379 without auth allows anyone with host network
+    # access to read, poison, or flush the cache.
     volumes:
       - redis_data:/data
     restart: unless-stopped
@@ -42,33 +56,51 @@ services:
   jaeger:
     image: jaegertracing/all-in-one:latest
     ports:
-      - "16686:16686"  # Jaeger UI
-      - "14268:14268"  # HTTP collector
+      - "127.0.0.1:16686:16686"  # Jaeger UI (localhost only)
     environment:
       - COLLECTOR_OTLP_ENABLED=true
     restart: unless-stopped
 
   prometheus:
     image: prom/prometheus:latest
-    user: "0:0"
     ports:
-      - "19090:9090"
+      - "127.0.0.1:19090:9090"  # Prometheus UI (localhost only)
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
       - '--web.console.libraries=/etc/prometheus/console_libraries'
       - '--web.console.templates=/etc/prometheus/consoles'
-      - '--storage.tsdb.retention.time=200h'
+      - '--storage.tsdb.retention.time=15d'
+    depends_on:
+      - jussi
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "127.0.0.1:3000:3000"  # Grafana UI (localhost only)
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - jaeger
     restart: unless-stopped
 
 volumes:
   redis_data:
   prometheus_data:
+  grafana_data:
 
 networks:
   default:
     name: jussi-network
-
